@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WNCPARTSLNGERS Listing Cloner</title>
+  <script src="/static/vendor/tailwindcss.js"></script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+  <script src="/static/app.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900" x-data="cloner()">
+  <header class="bg-slate-900 text-white">
+    <div class="mx-auto max-w-7xl px-4 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold">WNCPARTSLNGERS Listing Cloner</h1>
+        <p class="text-sm text-slate-300">Local-first URL to eBay Motors Seller Hub CSV</p>
+      </div>
+      <a href="/api/health" class="text-sm text-slate-300 hover:text-white">Health</a>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6 space-y-6">
+    <div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      Do not open exported CSV files in Excel before upload. Excel can strip leading zeros from MPNs, UPCs, ZIP codes, and category IDs.
+    </div>
+
+    <section class="rounded-lg bg-white p-4 shadow space-y-4">
+      <h2 class="text-lg font-semibold">Batch URL Cloner</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <label class="block md:col-span-2">
+          <span class="text-sm font-medium">Source URLs (one per line)</span>
+          <textarea x-model="urlsText" rows="4" class="mt-1 w-full rounded border p-2 font-mono text-sm" placeholder="https://www.ebay.com/itm/...&#10;https://www.amazon.com/dp/B0..."></textarea>
+        </label>
+        <label class="block">
+          <span class="text-sm font-medium">Condition ID</span>
+          <input x-model="conditionId" class="mt-1 w-full rounded border p-2" placeholder="1000">
+        </label>
+        <label class="block">
+          <span class="text-sm font-medium">Price markup %</span>
+          <input x-model.number="priceMarkup" type="number" step="0.01" class="mt-1 w-full rounded border p-2">
+        </label>
+        <label class="block">
+          <span class="text-sm font-medium">Weight override (oz)</span>
+          <input x-model.number="weightOverride" type="number" step="0.01" class="mt-1 w-full rounded border p-2">
+        </label>
+        <label class="flex items-center gap-2 pt-6">
+          <input x-model="processImages" type="checkbox" class="rounded">
+          <span class="text-sm">Process and upload images</span>
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button @click="cloneUrls" :disabled="loading" class="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
+          <span x-text="loading ? 'Processing…' : 'Clone & Process'"></span>
+        </button>
+        <button @click="exportCsv" :disabled="!products.length" class="rounded bg-emerald-600 px-4 py-2 text-white disabled:opacity-50">Download Seller Hub CSV</button>
+        <button @click="showDefaults = !showDefaults" class="rounded border px-4 py-2">Settings</button>
+      </div>
+      <div x-show="errors.length" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p class="font-medium">Some URLs failed</p>
+        <ul class="mt-1 list-disc pl-5">
+          <template x-for="error in errors" :key="error.url">
+            <li><span class="font-mono" x-text="error.url"></span>: <span x-text="error.error"></span></li>
+          </template>
+        </ul>
+      </div>
+    </section>
+
+    <section x-show="showDefaults" class="rounded-lg bg-white p-4 shadow space-y-3">
+      <h2 class="text-lg font-semibold">Seller Defaults</h2>
+      <div class="grid gap-3 md:grid-cols-3">
+        <label class="block text-sm">Location<input x-model="defaults.location" class="mt-1 w-full rounded border p-2"></label>
+        <label class="block text-sm">Postal Code<input x-model="defaults.postal_code" class="mt-1 w-full rounded border p-2"></label>
+        <label class="block text-sm">Duration<input x-model="defaults.duration" class="mt-1 w-full rounded border p-2"></label>
+        <label class="block text-sm md:col-span-3">Shipping Profile<input x-model="defaults.shipping_profile_name" class="mt-1 w-full rounded border p-2"></label>
+        <label class="block text-sm md:col-span-3">Return Profile<input x-model="defaults.return_profile_name" class="mt-1 w-full rounded border p-2"></label>
+        <label class="block text-sm md:col-span-3">Payment Profile<input x-model="defaults.payment_profile_name" class="mt-1 w-full rounded border p-2"></label>
+      </div>
+      <button @click="saveDefaults" class="rounded border px-4 py-2">Save Defaults</button>
+    </section>
+
+    <section x-show="products.length" class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold">Review Workspace</h2>
+        <span class="text-sm text-slate-500" x-text="products.length + ' listing(s)'"></span>
+      </div>
+
+      <template x-for="(product, productIndex) in products" :key="product.source_url + productIndex">
+        <article class="rounded-lg bg-white p-4 shadow space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-full bg-slate-200 px-2 py-1 text-xs font-medium" x-text="product.source_site"></span>
+              <span class="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800" x-text="product.sku"></span>
+              <a :href="product.source_url" target="_blank" rel="noopener" class="text-xs text-blue-600 hover:underline">Source</a>
+            </div>
+            <div class="flex gap-2">
+              <button @click="publish(product)" class="rounded bg-emerald-600 px-3 py-1 text-sm text-white">Publish Live via Trading API</button>
+              <button @click="removeProduct(productIndex)" class="rounded border px-3 py-1 text-sm">Remove</button>
+            </div>
+          </div>
+
+          <div x-show="product.status_log.length" class="rounded bg-slate-50 p-2 text-xs text-slate-600">
+            <template x-for="line in product.status_log" :key="line">
+              <div x-text="line"></div>
+            </template>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-2">
+            <label class="block text-sm font-medium">SKU / CustomLabel
+              <input x-model="product.sku" class="mt-1 w-full rounded border p-2 font-mono text-sm">
+            </label>
+            <label class="block text-sm font-medium">Price
+              <input x-model.number="product.price" type="number" step="0.01" class="mt-1 w-full rounded border p-2">
+            </label>
+          </div>
+
+          <label class="block text-sm font-medium">
+            <span class="flex justify-between">SEO Title <span class="font-normal text-slate-500"><span x-text="product.title.length"></span>/80</span></span>
+            <input x-model="product.title" maxlength="80" class="mt-1 w-full rounded border p-2">
+          </label>
+
+          <div>
+            <h3 class="text-sm font-semibold">Item Specifics</h3>
+            <div class="mt-2 space-y-2">
+              <template x-for="(values, name) in product.specifics" :key="name">
+                <div class="grid gap-2 md:grid-cols-3">
+                  <div class="rounded border bg-slate-50 p-2 text-sm" x-text="name"></div>
+                  <input class="md:col-span-2 rounded border p-2 text-sm" :value="values.join('|')" @change="setSpecific(product, name, $event.target.value)" placeholder="Pipe-delimited values">
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div x-show="product.fitment.length">
+            <h3 class="text-sm font-semibold">Fitment</h3>
+            <div class="mt-2 overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-50">
+                  <tr>
+                    <th class="p-2 text-left">Year</th><th class="p-2 text-left">Make</th><th class="p-2 text-left">Model</th>
+                    <th class="p-2 text-left">Trim</th><th class="p-2 text-left">Engine</th><th class="p-2 text-left">Notes</th><th class="p-2 text-left">MVL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="(fit, fitIndex) in product.fitment" :key="fitIndex">
+                    <tr class="border-t">
+                      <td class="p-1"><input x-model="fit.year" class="w-20 rounded border p-1"></td>
+                      <td class="p-1"><input x-model="fit.make" class="w-28 rounded border p-1"></td>
+                      <td class="p-1"><input x-model="fit.model" class="w-28 rounded border p-1"></td>
+                      <td class="p-1"><input x-model="fit.trim" class="w-24 rounded border p-1"></td>
+                      <td class="p-1"><input x-model="fit.engine" class="w-24 rounded border p-1"></td>
+                      <td class="p-1"><input x-model="fit.notes" class="w-40 rounded border p-1"></td>
+                      <td class="p-2">
+                        <span x-show="fit.mvl_valid === true" class="text-emerald-600">Valid</span>
+                        <span x-show="fit.mvl_valid === false" class="text-red-600">Check</span>
+                        <span x-show="fit.mvl_valid === null" class="text-slate-400">—</span>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold">Description</h3>
+              <div class="flex gap-1 text-xs">
+                <button @click="descriptionMode = 'rendered'" :class="descriptionMode === 'rendered' ? 'bg-slate-900 text-white' : 'bg-slate-200'" class="rounded px-2 py-1">Rendered</button>
+                <button @click="descriptionMode = 'raw'" :class="descriptionMode === 'raw' ? 'bg-slate-900 text-white' : 'bg-slate-200'" class="rounded px-2 py-1">Raw HTML</button>
+              </div>
+            </div>
+            <div x-show="descriptionMode === 'rendered'" x-html="product.description_html" class="mt-2 rounded border p-3"></div>
+            <pre x-show="descriptionMode === 'raw'" x-text="product.description_html" class="mt-2 max-h-64 overflow-auto rounded border bg-slate-950 p-3 text-xs text-slate-100"></pre>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-semibold">Photos</h3>
+            <div class="mt-2 flex gap-3 overflow-x-auto pb-2">
+              <template x-for="(image, imageIndex) in product.images" :key="image.index + image.source_url">
+                <div class="w-44 shrink-0 rounded border p-2 text-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-mono" x-text="String(image.index).padStart(2, '0')"></span>
+                    <span class="rounded-full bg-slate-200 px-2 py-0.5" x-text="image.status"></span>
+                  </div>
+                  <div class="mt-1 truncate text-slate-500" x-text="image.source_url"></div>
+                  <div class="mt-1 text-emerald-700" x-show="image.ebay_url">EPS ready</div>
+                  <div class="text-sky-700" x-show="image.cloudinary_url">Cloudinary backup</div>
+                  <div class="mt-1 text-red-600" x-show="image.error" x-text="image.error"></div>
+                  <div class="mt-2 flex gap-1">
+                    <button @click="moveImage(product, imageIndex, -1)" class="rounded border px-2 py-1">←</button>
+                    <button @click="moveImage(product, imageIndex, 1)" class="rounded border px-2 py-1">→</button>
+                    <button @click="deleteImage(product, imageIndex)" class="rounded border px-2 py-1 text-red-600">Delete</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </article>
+      </template>
+    </section>
+  </main>
+</body>
+</html>

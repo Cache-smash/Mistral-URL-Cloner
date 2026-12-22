@@ -1,0 +1,21 @@
+{
+  "location": "Hendersonville, NC",
+  "postal_code": "28739",
+  "format": "FixedPrice",
+  "duration": "GTC",
+  "dispatch_time_max": 1,
+  "condition_id": "1000",
+  "quantity": 1,
+  "country": "US",
+  "currency": "USD",
+  "site_id": "eBayMotors",
+  "version": "1193",
+  "payment_profile_name": "eBay Managed Payments (Primary Payment Policy)",
+  "return_profile_name": "30 Days Money Back or Replacement (Primary Return Policy)",
+  "shipping_profile_name": "#1 USPS Shipping Policy (Primary Shipping Policy)",
+  "package_length": 6,
+  "package_width": 4,
+  "package_depth": 2,
+  "price_markup_percent": 0,
+  "max_photos": 24
+}

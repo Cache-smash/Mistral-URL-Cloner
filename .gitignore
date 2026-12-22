@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+clone_history.sqlite3
+.env
+.env.*
